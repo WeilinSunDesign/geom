@@ -2,6 +2,15 @@ node_modules
 dist
 .env
 .env.local
+.env.*
+!.env.example
 .DS_Store
 
 .vercel
+.edgeone
+.tef_dist
+.netlify
+kankan-site.zip
+
+# Local Netlify folder
+.netlify

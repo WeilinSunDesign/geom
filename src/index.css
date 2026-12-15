@@ -18,9 +18,9 @@
 html, body, #root { height: 100%; width: 100%; }
 
 body {
-  font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  background: #000;
+  background: #edf1eb;
   color: #111;
   font-size: 14px;
   overflow: hidden;
@@ -28,6 +28,7 @@ body {
 
 button { font-family: inherit; outline: none; }
 input  { font-family: inherit; }
+button:focus-visible, [draggable="true"]:focus-visible { outline: 2px solid #587b1c !important; outline-offset: 2px; }
 
 input:focus { outline: 2px solid #111 !important; outline-offset: -2px; }
 input[type=number]                             { -moz-appearance: textfield; }
