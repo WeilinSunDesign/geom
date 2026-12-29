@@ -12,6 +12,7 @@
     "codes": "node scripts/create-trial-codes.mjs"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.12",
     "@netlify/database": "^2.0.4",
     "@netlify/identity": "^2.0.1",
     "dotenv": "^17.4.2",

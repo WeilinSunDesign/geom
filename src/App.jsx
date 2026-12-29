@@ -1,10 +1,14 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import WallEditor from './WallEditor.jsx'
+import RoomImport from './RoomImport.jsx'
 import { area, arrange, contained, fitInPlan, handleLocations, makePlan, roomLimits, scaleOutline, snapOpening, validOutline } from './room-outline.js'
-import { requestChat } from './chat-api.js'
+import { requestAdvice } from './chat-api.js'
+import LayoutSuggestion from './LayoutSuggestion.jsx'
+import { absoluteItem, layoutOptions } from './layout-options.js'
 import { fitPosition, hitCorner, resizeCursor, resizePiece, rotatePiece, rotationGrip } from './plan-geometry.js'
-import AccessPanel, { useAccess } from './AccessPanel.jsx'
+import Trial, { useTrial } from './Trial.jsx'
 import Furniture, { furnitureColor } from './Furniture.jsx'
+import PlanFurniture,{itemTitle} from './PlanFurniture.jsx'
 import './studio.css'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -140,7 +144,7 @@ const T = {
     namePlaceholder: 'e.g. Bookshelf',
     floor: 'Floor',
     storey: 'Storey',
-    quick: ['Analyse my room layout', 'Feng shui for relationships', 'Desk layout for career', 'Bedroom layout for sleep', 'Feng shui for prosperity'],
+    quick: ['Optimise my room and show a plan', 'Feng shui for relationships', 'Desk layout for career', 'Bedroom layout for sleep', 'Feng shui for prosperity'],
     zones: {
       NW:'Qián·Patrons', N:'Kǎn·Career', NE:'Gèn·Knowledge',
       W:'Duì·Creativity', C:'Centre·Health', E:'Zhèn·Family',
@@ -185,7 +189,7 @@ const T = {
     namePlaceholder: '如：书架',
     floor: '地板',
     storey: '楼层',
-    quick: ['分析我的房间风水','卧室布局怎么看感情','书桌摆放与事业','卧室布局与睡眠','家里财位怎么布置'],
+    quick: ['分析风水，给我一张优化布局图','卧室布局怎么看感情','书桌摆放与事业','卧室布局与睡眠','家里财位怎么布置'],
     zones: {
       NW:'乾·贵人', N:'坎·事业', NE:'艮·学识',
       W:'兑·创意', C:'中·健康', E:'震·家庭',
@@ -208,12 +212,14 @@ export default function App() {
   const [lang, setLang] = useState(() => navigator.language.startsWith('zh') ? 'zh' : 'en')
   const zh = lang === 'zh'
   const t = T[lang]
-  const { access, refresh: refreshAccess } = useAccess()
+  const { access, refresh: refreshAccess } = useTrial()
 
   const [roomW,      setRoomW]      = useState(initialRoom.w)
   const [roomH,      setRoomH]      = useState(initialRoom.h)
   const [outline,setOutline] = useState(null)
   const [editingWalls,setEditingWalls] = useState(false)
+  const [importing,setImporting]=useState(false)
+  const [previousPlan,setPreviousPlan]=useState(null)
   const [planNotice,setPlanNotice] = useState('')
   const plan=useMemo(()=>makePlan(scaleOutline(outline,roomW,roomH)),[outline,roomW,roomH])
   const contour=plan.points.map(p=>p.x+','+p.y).join(' ')
@@ -264,21 +270,43 @@ export default function App() {
   const [loading,    setLoading]    = useState(false)
   const [messages,   setMessages]   = useState([{ role:'assistant', content: t.initMsg }])
   const [apiHistory, setApiHistory] = useState([])
+  const [restored,restore]=useState(null)
+  const sessionKey=access.sessionId && 'kankan-'+access.sessionId
+  useEffect(()=>{
+    if(!sessionKey)return
+    try{
+      const data=JSON.parse(sessionStorage.getItem(sessionKey))
+      if(data){
+        setRoomW(data.roomW);setRoomH(data.roomH);setOutline(data.outline)
+        setItems(data.items);setNorthAngle(data.northAngle);setStorey(data.storey)
+        setFloorColor(data.floorColor);setLang(data.lang);setUnit(data.unit)
+        setMessages(data.messages);setApiHistory(data.apiHistory)
+      }
+    }catch{/* Storage disabled */}
+    restore(sessionKey)
+  },[sessionKey])
+  useEffect(()=>{
+    if(!sessionKey||restored!==sessionKey||movingId||roomResizing)return
+    try{sessionStorage.setItem(sessionKey,JSON.stringify({roomW,roomH,outline,items,northAngle,storey,floorColor,lang,unit,messages,apiHistory}))}catch{/* Storage disabled */}
+  },[restored,sessionKey,roomW,roomH,outline,items,northAngle,storey,floorColor,lang,unit,messages,apiHistory,movingId,roomResizing])
 
   useEffect(() => {
     const log = chatEndRef.current?.parentElement
-    if (log) log.scrollTop = log.scrollHeight
+    if (log) {
+      const last=log.querySelector('.with-plan:nth-last-child(2)')
+      log.scrollTop = last ? log.scrollTop+last.getBoundingClientRect().top-log.getBoundingClientRect().top-10 : log.scrollHeight
+    }
   }, [messages, loading])
   useEffect(()=>{
     function escape(e) {
-      if(e.key!=='Escape' || editingWalls) return
+      if(e.key!=='Escape' || editingWalls || importing) return
       if(showCustomModal) setShowCustomModal(false)
       else if(colorPickId) setColorPickId(null)
       else {setSelectedId(null);setConfirmDeleteId(null)}
     }
     window.addEventListener('keydown',escape)
     return ()=>window.removeEventListener('keydown',escape)
-  },[showCustomModal,colorPickId,editingWalls])
+  },[showCustomModal,colorPickId,editingWalls,importing])
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 1000)
@@ -511,16 +539,47 @@ export default function App() {
 
   const compassDirAt = off => t.compass[Math.round(((northAngle+off)+360)%360/45)%8]
 
-  const describeRoom = () =>
+  const describeRoom = (layout=items) =>
     `top=${compassDirAt(0)}, ${toCm(roomW)}×${toCm(roomH)}cm, ` +
     (plan.custom ? 'floor area '+(area(plan.points)/10000).toFixed(2)+' m², clockwise inner wall vertices (cm from top left, x right y down) '+contour+', ' : '') +
-    items.map(it=>{
+    layout.map(item=>{
+      const it=absoluteItem(item,layout)
       const xP=((it.x+it.w/2)/roomW)*100, yP=((it.y+it.h/2)/roomH)*100
       const size = it.isWall ? `width ${toCm(it.w)}cm` : `${toCm(it.w)}×${toCm(it.h)}cm`
-      return `${it.customLabel||t.furniture[it.type]} (${size})→${t.zones[getZone(xP,yP,northAngle)]}`
+      return `${it.customLabel||t.furniture[it.type]} (${size}, center ${Math.round(it.x+it.w/2)},${Math.round(it.y+it.h/2)} cm, ${it.rotation||0}°)→${t.zones[getZone(xP,yP,northAngle)]}`
     }).join(', ')
 
   // ── API ──────────────────────────────────────────────────────────────────
+
+  const proposalStatus = suggestion => {
+    const same=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b)
+    if (!same(suggestion.plan,plan) || suggestion.angle!==northAngle) return 'stale'
+    if (same(suggestion.items,items)) return 'applied'
+    return same(suggestion.original,items)?'ready':'stale'
+  }
+  const applySuggestion = suggestion => {
+    const status=proposalStatus(suggestion)
+    if (status==='stale' || drag.current || roomResize.current) return
+    const undo=status==='applied'
+    const next=undo?suggestion.original:suggestion.items
+    clearSelection()
+    setItems(next)
+    if (savedLayout!==null) setSavedLayout(describeRoom(next))
+    setPlanNotice(undo?(zh?'已恢复原布局':'Original layout restored'):(zh?'已应用建议布局':'Layout applied'))
+    if (isMobile) canvasViewportRef.current?.scrollIntoView({behavior:'smooth',block:'center'})
+  }
+
+  function describeChange({from,to}) {
+    const name=t.furniture[to.type]
+    const dx=Math.round(to.x-from.x),dy=Math.round(to.y-from.y)
+    const steps=[]
+    if (dx) steps.push((zh?(dx>0?'向右':'向左'):(dx>0?'right ':'left '))+fmtUnit(Math.abs(dx),unit))
+    if (dy) steps.push((zh?(dy>0?'向下':'向上'):(dy>0?'down ':'up '))+fmtUnit(Math.abs(dy),unit))
+    const location=p=>Math.round(p.x+p.w/2)+','+Math.round(p.y+p.h/2)
+    const zone=getZone((to.x+to.w/2)*100/roomW,(to.y+to.h/2)*100/roomH,northAngle)
+    return {from,to,summary:name+' · '+steps.join(zh?'，':', '),
+      description:name+' ('+location(from)+') → ('+location(to)+') '+t.zones[zone]}
+  }
 
   const saveLayout = () => {
     const isRenew = savedLayout !== null
@@ -533,25 +592,32 @@ export default function App() {
 
   const sendMessage = async txt => {
     const msg=(txt||inputValue).trim(); if(!msg||loading) return
-    if (access.enabled && (!access.signedIn || access.totalRemaining <= 0)) {
-      push('assistant', lang==='zh' ? (access.signedIn?'免费次数已用完，请兑换内测试用码。':'请先注册或登录，领取 3 次免费提问。') : (access.signedIn?'No questions left. Redeem a trial code.':'Sign up or log in for 3 free questions.'))
-      return
-    }
+    if (!access.active) return
     setInputValue('')
     push('user',msg)
     setLoading(true)
     const hist=[...apiHistory.slice(-36),{role:'user',content:msg}]
+    let options=[]
+    const relevant=/房|床|风水|布局|摆|门|窗|睡|桌|财|工作|感情|事业|家具|优化|room|layout|desk|sleep|bed|feng|furniture|arrange|plan/i.test(msg)
     try {
-      const reply=cleanReply(await requestChat({
+      if(access.plans && (msg===t.quick[0] || /优化|方案|重新布置|重新摆|optimis|optimiz|rearrange|show.*plan/i.test(msg))) options=layoutOptions(items,plan,msg).map(option=>({...option,changes:option.changes.map(describeChange)}))
+      const {text,layoutIndex}=await requestAdvice({
         max_tokens:1000,
-        context:{language:lang,room:describeRoom(),birthYear:birthYear.length===4?birthYear:'',storey},
+        context:{language:lang,room:describeRoom(),birthYear:birthYear.length===4?birthYear:'',storey,
+          layoutOptions:options.map(o=>o.changes.map(c=>c.description).join('; '))},
         messages:hist,
-      },lang))
-      push('assistant',reply)
+      },lang)
+      const reply=cleanReply(text)
+      const automatic=layoutIndex===undefined
+      const option=automatic && relevant?options[0]:Number.isInteger(layoutIndex)?options[layoutIndex]:null
+      const proposal=option && {...option,automatic,original:items,plan,angle:northAngle,top:compassDirAt(0)}
+      const note=!proposal && msg===t.quick[0] && !options.length
+        ? (zh?'目前没有找到能避开门窗和其他家具的更优摆法，保留原布局。':'No better placement found with the current clearances. Your plan is unchanged.'):''
+      setMessages(previous=>[...previous,{role:'assistant',content:[reply,note].filter(Boolean).join('\n\n'),proposal}])
       setApiHistory([...hist,{role:'assistant',content:reply}])
-      if (access.enabled) await refreshAccess()
-    } catch (error) { push('assistant',error.message||t.errConn) }
-    finally { setLoading(false) }
+    } catch (error) {
+      push('assistant',error.message||t.errConn)
+    } finally { await refreshAccess(); setLoading(false) }
   }
 
   const push = (role, content) => setMessages(p=>[...p,{role,content}])
@@ -697,6 +763,13 @@ export default function App() {
     })
   }
 
+  const loadPlan = ({w,h,points,items:next,history=[],saved=null})=>{
+    clearSelection()
+    setOutline(points.length>4?points:null)
+    setRoomW(w);setRoomH(h);setItems(next)
+    setSavedLayout(saved);setApiHistory(history);setPlanNotice('')
+  }
+
   const dimension = (key, size, setSize, min, max, label) => {
     if (editingDim!==key) return <button title={label} aria-label={label} onClick={()=>{
       setDimInput(String(unit==='cm'?toCm(size):toIn(size)))
@@ -716,6 +789,14 @@ export default function App() {
 
   return (
     <div className="studio" lang={lang}>
+      {importing&&<RoomImport zh={zh} access={access} refresh={refreshAccess}
+        onClose={()=>setImporting(false)}
+        onApply={result=>{
+          const imported=result.items.map(item=>({...item,color:furnitureColor(item.type)}))
+          setPreviousPlan({w:roomW,h:roomH,points:plan.points,items,imported,history:apiHistory,saved:savedLayout})
+          loadPlan({...result,items:imported})
+          setImporting(false)
+        }}/>}
       {editingWalls&&<WallEditor initial={plan.points} items={items} zh={zh} unit={unit}
         onCancel={()=>setEditingWalls(false)}
         onApply={(points,b,fitted)=>{
@@ -804,6 +885,11 @@ export default function App() {
         <section className="planner panel">
           <div className="tools">
             <h2>{t.tabRoom}</h2>
+            <button className="edit-walls" disabled={loading||!access.active||!access.scans} onClick={()=>setImporting(true)}>
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.6" fill="none">
+                <rect x="2" y="2" width="16" height="16" rx="3"/><path d="M2 15l5-5 3 3 4-5 4 5"/><circle cx="7" cy="6" r="1.5"/>
+              </svg>{zh?'识图导入':'Import plan'}
+            </button>
             <button className="edit-walls" onClick={()=>setEditingWalls(true)}>
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.7" fill="none">
                 <path d="M3 3h8v6h6v8H3Z" strokeLinejoin="round"/><path d="M1 3h4m10 14h4" strokeWidth="4"/>
@@ -944,7 +1030,7 @@ export default function App() {
                           zIndex:chSel?10:2,userSelect:'none',cursor:'grab',
                           outline:chSel?'2px solid #C8EC28':'none',
                         }}>
-                        <Furniture type={ch.type} plan vertical={isVertIwall} color={ch.color}/>
+                        <PlanFurniture item={ch} vertical={isVertIwall}/>
                         <FurnitureGrips item={ch} selected={chSel} vertical={isVertIwall}
                           active={movingId===ch.id?activeGrip:null}/>
                       </div>
@@ -977,7 +1063,7 @@ export default function App() {
                         <path d="M3 60A57 57 0 0 0 60 3" fill="none" stroke="#ad7549" strokeWidth="1.5" strokeDasharray="4 3"/>
                         <path d="M3 3v57" stroke={it.color} strokeWidth="5"/>
                       </svg>}
-                      {!isIwall&&<Furniture type={it.type} color={it.color} plan/>}
+                      <PlanFurniture item={it}/>
                       {it.customLabel&&<span className="custom-name">{it.customLabel}</span>}
                       <FurnitureGrips item={it} selected={isSel} active={movingId===it.id?activeGrip:null}/>
                       {iwallChildren.map(ch=>renderWallChild(ch))}
@@ -1025,10 +1111,13 @@ export default function App() {
           </div>{/* /canvas scroll area */}
 
           <div className="plan-actions">
+            {previousPlan?.imported===items&&!selected&&<button className="edit-walls" onClick={()=>{
+              loadPlan(previousPlan);setPreviousPlan(null)
+            }}>{zh?'撤销导入':'Undo import'}</button>}
             {planNotice&&<span role="status" className="plan-notice">{planNotice}</span>}
             {selected ? <div className="selection">
               <div className="selection-name">
-                <strong>{selected.customLabel||t.furniture[selected.type]}</strong>
+                <strong>{selected.customLabel||itemTitle(selected,zh,t.furniture[selected.type])}</strong>
                 <small>{itemSize(selected)}</small>
               </div>
               {confirmDeleteId===selected.id ? <>
@@ -1062,12 +1151,12 @@ export default function App() {
             <img src="/logo.svg" alt="" width="34" height="34"/>
             <div><h2>{t.chatTitle}</h2><small>{t.chatSub}</small></div>
           </div>
-          <AccessPanel access={access} refresh={refreshAccess} lang={lang}/>
+          <Trial access={access} refresh={refreshAccess} zh={zh} busy={loading||importing}/>
 
           {/* Messages */}
           <div className="conversation" role="log" aria-live="polite">
             {messages.map((msg,i)=>(
-              <div key={i} className={i===0?'welcome':msg.role==='user'?'question':'reply'}>
+              <div key={i} className={i===0?'welcome':msg.role==='user'?'question':msg.proposal?'reply with-plan':'reply'}>
                 {i===0 && <span className="welcome-art" aria-hidden="true">
                   <svg viewBox="0 0 108 92" fill="none" stroke="currentColor" strokeWidth="1.3">
                     <circle cx="54" cy="46" r="39" strokeDasharray="2 4"/>
@@ -1078,7 +1167,10 @@ export default function App() {
                     <path d="M54 1v18m0 54v18M6 46h19m58 0h19" />
                   </svg>
                 </span>}
-                {msg.content}
+                {msg.proposal ? <>
+                  <LayoutSuggestion proposal={msg.proposal} zh={zh} status={proposalStatus(msg.proposal)} onApply={applySuggestion}/>
+                  <span className="reply-text">{msg.content}</span>
+                </> : msg.content}
               </div>
             ))}
             {loading&&(
@@ -1095,15 +1187,15 @@ export default function App() {
           </div>
 
           <div className="suggestions">
-            {t.quick.map((p,i)=><button key={p} disabled={loading} onClick={()=>sendMessage(p)}>
+            {t.quick.map((p,i)=><button key={p} disabled={loading||!access.active||(!i&&!access.plans)} onClick={()=>sendMessage(p)}>
               <span>{p}</span>{i===0&&<span aria-hidden="true">↗</span>}
             </button>)}
           </div>
           <form className="composer" onSubmit={e=>{e.preventDefault();sendMessage()}}>
-            <input value={inputValue} onChange={e=>setInputValue(e.target.value)}
+            <input disabled={!access.active} value={inputValue} onChange={e=>setInputValue(e.target.value)}
               onKeyDown={e=>{if(e.key==='Enter'&&e.nativeEvent.isComposing)e.preventDefault()}}
               aria-label={t.placeholder} placeholder={t.placeholder}/>
-            <button disabled={loading||!inputValue.trim()} aria-label={t.sendBtn} title={t.sendBtn}>
+            <button disabled={loading||!access.active||!inputValue.trim()} aria-label={t.sendBtn} title={t.sendBtn}>
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M10 17V3m-6 6 6-6 6 6"/>
               </svg>

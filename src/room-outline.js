@@ -108,7 +108,7 @@ export function makePlan(points) {
   }
   return {points,edges,boxes,custom:points.length>4}
 }
-function footprint(item) {
+export function footprint(item) {
   const angle=(item.rotation||0)*Math.PI/180
   const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle))
   const w=c*item.w+s*item.h, h=s*item.w+c*item.h

@@ -1,0 +1,21 @@
+.studio .room-import {width:min(690px,94vw);max-width:94vw;max-height:92dvh;margin:auto;padding:22px;border:none;border-radius:20px;color:#183329;overflow:auto;overscroll-behavior:contain}
+.room-import::backdrop {background:#102b2280;backdrop-filter:blur(3px)}
+.room-import p {font-size:13px;line-height:1.65;color:#556c5e;margin:10px 0}
+.room-import p[role=alert] {color:#a13920}
+.scan-images,.scan-size,.room-import footer {display:flex;gap:12px;align-items:stretch;margin-top:14px}
+.scan-images figure,.studio .scan-file {display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;min-width:0;min-height:195px;gap:10px;background:#eff5eb;border-radius:14px;font-size:13px;font-weight:650;padding:10px}
+.studio .scan-file {border:1px dashed #74937d}
+.scan-file:hover {background:#e2f1d5}
+.scan-file small {font-weight:500}
+.scan-images img,.scan-drawing {display:block;width:100%;height:clamp(185px,32vh,320px);object-fit:contain}
+.scan-size {font-size:13px;flex-wrap:wrap}
+.scan-size input {padding:9px 4px;width:70px;border-radius:8px;border:1px solid #c0d1c5;font-size:16px;text-align:center}
+.room-import footer {justify-content:space-between;border-top:1px solid #dae4db;padding-top:14px}
+.room-import footer button {padding:11px 16px;font-weight:700;border-radius:12px}
+.room-import .scan-primary {background:#c8ec45}
+@media(max-width:550px){
+  .studio .room-import {padding:15px}
+  .scan-images {flex-direction:column}
+  .scan-images img,.scan-drawing {height:21dvh}
+  .scan-images figure,.studio .scan-file {min-height:145px}
+}

@@ -1,4 +1,4 @@
-// One set of plan symbols, used both on the plan and in the catalogue.
+// Fixed-size catalogue symbols and the individual motifs used in decor groups.
 const colors = {
   bed:'#c1b1e8', desk:'#87b6de', wardrobe:'#d2ad81', sofa:'#e3a28b',
   plant:'#80bc86', lamp:'#f1c45f', mirror:'#9ccee0', crystal:'#c498da',
@@ -7,7 +7,7 @@ const colors = {
 
 export function furnitureColor(type) { return colors[type] || colors.custom }
 
-export default function Furniture({type, color = furnitureColor(type), plan = false, vertical = false}) {
+export default function Furniture({type, color = furnitureColor(type)}) {
   const tint = 'color-mix(in srgb, currentColor 38%, white)'
   const shade = 'color-mix(in srgb, currentColor 76%, #23352d)'
   const ink = 'color-mix(in srgb, currentColor 33%, #172b24)'
@@ -15,8 +15,7 @@ export default function Furniture({type, color = furnitureColor(type), plan = fa
   const views = { bed:'0 0 80 60', desk:'0 0 80 56', wardrobe:'0 0 52 80', sofa:'0 0 80 48',
     lamp:'0 0 60 60', mirror:'0 0 40 72', crystal:'0 0 60 60', door:'0 0 60 60',
     window:'0 0 72 32', iwall:'0 0 72 32' }
-  const opening = plan && (type==='door' || type==='window')
-  const view = opening ? '0 0 72 16' : views[type] || '0 0 64 64'
+  const view = views[type] || '0 0 64 64'
   let art
   switch (type) {
     case 'bed':
@@ -91,12 +90,11 @@ export default function Furniture({type, color = furnitureColor(type), plan = fa
       </>
       break
     case 'door':
-      art = plan ? <><path fill={tint} d="M1 1h70v14H1z"/><path d="M7 2v12M65 2v12M8 6h56" stroke={shade}/><circle cx="55" cy="10" r="2" fill={ink}/></> :
-        <><path d="M6 54V6h7v48Z" fill="currentColor"/><path d="M13 6a44 44 0 0 1 41 44" fill="none" strokeDasharray="4 5"/><path d="M3 54h54" strokeWidth="5"/><circle cx="17" cy="15" r="2" fill={ink}/></>
+      art = <><path d="M6 54V6h7v48Z" fill="currentColor"/><path d="M13 6a44 44 0 0 1 41 44" fill="none" strokeDasharray="4 5"/><path d="M3 54h54" strokeWidth="5"/><circle cx="17" cy="15" r="2" fill={ink}/></>
       break
     case 'window':
-      art = <><rect x="1" y="1" width="70" height={plan?14:30} rx="2" fill={tint}/>
-        <path d={plan?'M2 8h68M7 2v12M65 2v12M36 2v12':'M2 16h68M8 2v28M64 2v28M36 2v28'} stroke={shade} strokeWidth="3"/></>
+      art = <><rect x="1" y="1" width="70" height="30" rx="2" fill={tint}/>
+        <path d="M2 16h68M8 2v28M64 2v28M36 2v28" stroke={shade} strokeWidth="3"/></>
       break
     case 'iwall':
       art = <><path d="M2 2h68v28H2Z" fill={tint}/><path d="M2 16h68M19 2v14M52 2v14M36 16v14"/></>
@@ -104,9 +102,9 @@ export default function Furniture({type, color = furnitureColor(type), plan = fa
     default:
       art = <><rect x="3" y="3" width="58" height="58" rx="10" fill={tint} strokeDasharray="6 5"/><path d="M19 32h26M32 19v26" strokeWidth="4"/></>
   }
-  return <svg aria-hidden="true" className="plan-symbol" viewBox={vertical?'0 0 16 72':view}
-    preserveAspectRatio={plan?'none':'xMidYMid meet'} style={{color}} stroke={ink} strokeWidth={plan?1.7:2.6}
+  return <svg aria-hidden="true" className="plan-symbol" viewBox={view}
+    width="100%" height="100%" style={{color}} stroke={ink} strokeWidth="2.6"
     strokeLinejoin="round" strokeLinecap="round" fill="none">
-    {vertical?<g transform="translate(16 0) rotate(90)">{art}</g>:art}
+    {art}
   </svg>
 }

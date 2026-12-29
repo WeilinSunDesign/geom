@@ -1,4 +1,8 @@
 const errors = {
+  TRIAL_REQUIRED:['Session expired.','本次体验已结束。'],
+  TRIAL_LIMIT:['Allowance exhausted.','该功能的体验次数已用完。'],
+  TRIAL_BUSY:['Please wait for the previous request.','请等待上一次请求完成。'],
+  PLAN_UNREADABLE: ['Crop to one room and try a clearer top-down plan.', '未能识别，请裁剪到一个房间，换用清晰的俯视平面图。'],
   LOGIN_REQUIRED: ['Sign in to get 3 free questions.', '请先登录，领取 3 次免费提问。'],
   QUESTION_LIMIT_REACHED: ['Your free questions are used up. Redeem a trial code.', '免费提问已用完，请兑换内测试用码。'],
   INVALID_CODE: ['Invalid or already used trial code.', '试用码无效或已使用。'],
@@ -19,6 +23,23 @@ const errors = {
 }
 
 export async function requestChat(payload, language, fetchImpl = fetch) {
+  return (await requestAdvice(payload,language,fetchImpl)).text
+}
+
+export async function requestAdvice(payload, language, fetchImpl = fetch) {
+  const data=await requestData(payload,language,fetchImpl)
+  const text = data?.content?.[0]?.text
+  if (typeof text !== 'string' || !text.trim()) throw new Error(errors.AI_EMPTY_RESPONSE[language==='zh'?1:0])
+  return {text,layoutIndex:data.layoutIndex}
+}
+
+export async function requestScan(image,language) {
+  const data=await requestData({action:'import-room',image},language,fetch)
+  if (!data?.scan) throw new Error(errors.PLAN_UNREADABLE[language==='zh'?1:0])
+  return data.scan
+}
+
+async function requestData(payload,language,fetchImpl) {
   const message = code => (errors[code] || errors.AI_UPSTREAM_ERROR)[language === 'zh' ? 1 : 0]
   let response
   try {
@@ -33,8 +54,9 @@ export async function requestChat(payload, language, fetchImpl = fetch) {
   }
   let data
   try { data = await response.json() } catch { throw new Error(message('AI_UPSTREAM_ERROR')) }
-  if (!response.ok || data?.error) throw new Error(message(data?.error?.code))
-  const text = data?.content?.[0]?.text
-  if (typeof text !== 'string' || !text.trim()) throw new Error(message('AI_EMPTY_RESPONSE'))
-  return text
+  if (!response.ok || data?.error) {
+    const code=data?.error?.code
+    throw Object.assign(new Error(message(code)),{code})
+  }
+  return data
 }

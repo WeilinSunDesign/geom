@@ -1,6 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
 import {area,arrange,bounds,cutCorner,insertBay,makePlan,preset,scaleOutline,shiftWall,validOutline,walls} from './room-outline.js'
 import './wall-editor.css'
+import PlanFurniture from './PlanFurniture.jsx'
+import {absoluteItem} from './layout-options.js'
 
 const pathOf=pts=>'M'+pts.map(p=>p.x+' '+p.y).join('L')+'Z'
 
@@ -104,10 +106,11 @@ export default function WallEditor({initial,items,zh,unit,onApply,onCancel}) {
       <path d={pathOf(points)} fill="white" stroke="#c6d6ca" strokeWidth="16"/>
       <path d={pathOf(points)} fill="url(#wall-grid)"/>
       <g transform={fitted?'translate('+b.x+' '+b.y+')':undefined} pointerEvents="none">
-        {(fitted||items).filter(it=>!it.wallId).map(it=><rect key={it.id}
-          x={it.x} y={it.y} width={it.w} height={it.h} rx={it.isWall?1:5}
-          fill={it.color} opacity={it.isWall ? .8 : .24} stroke="#5c7869" strokeWidth="1.5"
-          transform={'rotate('+(it.rotation||0)+' '+(it.x+it.w/2)+' '+(it.y+it.h/2)+')'}/>)}
+        {(fitted||items).map(it=>absoluteItem(it,fitted||items)).sort((a,b)=>Number(a.isWall)-Number(b.isWall)).map(it=>
+          <g key={it.id} opacity={it.isWall ? .8 : .44}
+            transform={'rotate('+(it.rotation||0)+' '+(it.x+it.w/2)+' '+(it.y+it.h/2)+')'}>
+            <svg x={it.x} y={it.y} width={it.w} height={it.h}><PlanFurniture item={it}/></svg>
+          </g>)}
       </g>
       {edges.map(({a,b,vertical,length,dx,dy},i)=>{
         const x=(a.x+b.x)/2,y=(a.y+b.y)/2, chosen=i===index
