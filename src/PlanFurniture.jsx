@@ -139,7 +139,7 @@ function Decor({type,w,h,color}) {
 export default function PlanFurniture({item,vertical=false}) {
   const {type,w,h,color=furnitureColor(type)}=item
   const Component=type==='bed'?Bed:type==='desk'?Desk:type==='sofa'?Sofa:
-    ['lamp','plant','crystal'].includes(type)?Decor:Panels
+    ['lamp','plant','crystal','jellycat'].includes(type)?Decor:Panels
   const view=vertical?[h,w]:[w,h]
   return <svg aria-hidden="true" className="plan-symbol" viewBox={'0 0 '+view.join(' ')}
     width="100%" height="100%" style={{color}} fill="none" stroke={ink}

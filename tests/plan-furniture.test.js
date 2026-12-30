@@ -12,6 +12,12 @@ new Function('module','require',bundle.outputFiles[0].text)(mod,createRequire(im
 const draw=(type,w,h,vertical=false)=>renderToStaticMarkup(createElement(mod.exports.default,{item:{type,w,h},vertical}))
 const parts=(html,part)=>html.split('data-part="'+part+'"').length-1
 
+test('Jellycat plushies stay proportional and group along either axis',()=>{
+  for(const [w,h,n] of [[24,24,1],[48,24,2],[24,72,3]]){
+    assert.equal(parts(draw('jellycat',w,h),'plush'),n)
+  }
+})
+
 test('seats follow width and pillows follow the headboard',()=>{
   for(const [w,n] of [[90,1],[119,1],[120,2],[160,2],[190,3],[240,3],[265,4]]) {
     assert.equal(parts(draw('sofa',w,85),'seat'),n)
@@ -29,7 +35,7 @@ test('desk modules, wardrobe doors and window panes respond to size',()=>{
   assert.match(draw('window',150,16),/M75 2V14/)
 })
 test('every plan symbol renders at extreme aspect ratios with no negative sizes',()=>{
-  for(const type of ['sofa','desk','bed','wardrobe','plant','lamp','mirror','crystal','door','window','iwall','custom']) {
+  for(const type of ['sofa','desk','bed','wardrobe','plant','lamp','mirror','crystal','jellycat','door','window','iwall','custom']) {
     for(const [w,h] of [[18,18],[18,340],[460,18],[126.5,65.5]]) {
       const html=draw(type,w,h)
       assert.ok(html.includes('viewBox="0 0 '+w+' '+h+'"'))

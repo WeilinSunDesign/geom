@@ -1,7 +1,7 @@
 // Fixed-size catalogue symbols and the individual motifs used in decor groups.
 const colors = {
   bed:'#c1b1e8', desk:'#87b6de', wardrobe:'#d2ad81', sofa:'#e3a28b',
-  plant:'#80bc86', lamp:'#f1c45f', mirror:'#9ccee0', crystal:'#c498da',
+  plant:'#80bc86', lamp:'#f1c45f', mirror:'#9ccee0', crystal:'#c498da', jellycat:'#e7b495',
   door:'#dca06d', window:'#65bfc3', iwall:'#8b9b90', custom:'#a1b7a5',
 }
 
@@ -81,6 +81,23 @@ export default function Furniture({type, color = furnitureColor(type)}) {
         <rect x="6" y="6" width="28" height="60" rx="14" fill={tint}/>
         <path d="m12 36 13-15M14 46l14-16" stroke="white" strokeWidth="4"/>
       </>
+      break
+    case 'jellycat':
+      art = <g data-part="plush" strokeWidth="2.2">
+        <ellipse cx="32" cy="44" rx="16" ry="16" fill="currentColor"/>
+        <ellipse cx="32" cy="47" rx="10" ry="11" fill={paper} stroke="none"/>
+        {[false,true].map(flip=><g key={String(flip)} transform={flip?'translate(64 0) scale(-1 1)':undefined}>
+          <ellipse cx="17" cy="43" rx="6" ry="10" transform="rotate(21 17 43)" fill="currentColor"/>
+          <ellipse cx="21" cy="55" rx="8" ry="7" fill={tint}/>
+          <path d="M22 8C10 3 2 15 3 33C4 45 14 39 16 30L23 14Z" fill="currentColor"/>
+          <path d="M12 17Q8 22 9 32" stroke="#ffded5" strokeWidth="4"/>
+        </g>)}
+        <path d="M12 23C12 10 21 4 32 4S52 10 52 23C52 34 43 39 32 39S12 34 12 23Z" fill={tint}/>
+        <ellipse cx="32" cy="29" rx="10" ry="7" fill={paper} stroke="none"/>
+        {[22,42].map(x=><circle key={x} cx={x} cy="21" r="2.5" stroke="none" fill="#39271f"/>)}
+        <path d="M28 25Q32 23 36 25L32 29Z" fill="#9d655b" stroke="#9d655b" strokeWidth="1.5"/>
+        <path d="M32 29V31Q29 34 27 31M32 31Q35 34 37 31" strokeWidth="1.6"/>
+      </g>
       break
     case 'crystal':
       art = <>

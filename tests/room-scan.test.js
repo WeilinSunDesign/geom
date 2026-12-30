@@ -7,6 +7,12 @@ import {importPlan} from '../src/import-plan.js'
 const raw={room:true,width:460,height:340,measured:false,outline:[[0,0],[1000,0],[1000,600],[700,600],[700,1000],[0,1000]],
   items:[{type:'bed',box:[0,0,350,500],rotation:90},{type:'door',box:[400,0,600,0]},
     {type:'window',box:[1000,0,1000,400]},{type:'script',box:[0,0,100,100]}]}
+test('plush toys survive scan parsing and import',()=>{
+  const scan=parseScan(JSON.stringify({...raw,items:[{type:'jellycat',box:[100,100,160,180],rotation:90}]}))
+  const {items}=importPlan(scan,460,340)
+  assert.equal(items[0].type,'jellycat')
+  assert.equal(items[0].rotation,90)
+})
 const image='data:image/jpeg;base64,/9j/'+'a'.repeat(100)
 const payload={action:'import-room',image}
 const env={OPENAI_API_KEY:'mock'}
